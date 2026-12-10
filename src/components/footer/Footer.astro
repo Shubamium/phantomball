@@ -50,28 +50,39 @@ import { Icon } from 'astro-icon/components'
 <dialog class="registration-dialog" aria-labelledby="registration-title" data-registration-dialog>
 	<div class="registration-panel">
 		<button class="registration-close" type="button" aria-label="Close registration form" data-close-registration>&times;</button>
-		<h2 id="registration-title">Join Next Year's Ball!</h2>
+		<h2 id="registration-title" data-registration-title>Join Next Year's Ball!</h2>
 		<form data-registration-form>
 			<label>
 				Name
-				<input name="name" type="text" placeholder="Discord Username / Twitch Link">
+				<input name="name" type="text" placeholder="Discord Username / Twitch Link" maxlength="200" required>
 			</label>
 			<label>
 				Email
-				<input name="email" type="email" placeholder="Write your email here">
+				<input name="email" type="email" placeholder="Write your email here" maxlength="254" required>
 			</label>
 			<label>
 				Reason to join
-				<textarea name="reason" placeholder="Write your reason here" rows="4"></textarea>
+				<textarea name="reason" placeholder="Write your reason here" rows="4" maxlength="5000" required></textarea>
 			</label>
+			<p class="registration-feedback" data-registration-feedback role="status" aria-live="polite" hidden></p>
 			<button class="registration-submit" type="submit">Submit</button>
 		</form>
+		<div class="registration-success" data-registration-success hidden>
+			<h2>Thank you for submitting!</h2>
+			<p data-registration-success-message>We will process your request shortly.</p>
+			<button class="registration-success-close" type="button" data-close-registration-success>Close</button>
+		</div>
 	</div>
 </dialog>
 
 <script>
 	const registrationDialog = document.querySelector<HTMLDialogElement>('[data-registration-dialog]');
 	const registrationForm = document.querySelector<HTMLFormElement>('[data-registration-form]');
+	const registrationTitle = document.querySelector<HTMLElement>('[data-registration-title]');
+	const registrationFeedback = document.querySelector<HTMLElement>('[data-registration-feedback]');
+	const registrationSuccess = document.querySelector<HTMLElement>('[data-registration-success]');
+	const registrationSuccessMessage = document.querySelector<HTMLElement>('[data-registration-success-message]');
+	const registrationCloseButton = document.querySelector<HTMLButtonElement>('[data-close-registration]');
 	const rsvpFloat = document.querySelector<HTMLElement>('[data-rsvp-float]');
 	const rsvpDismissedKey = 'phantom-ball-rsvp-dismissed';
 
@@ -87,7 +98,11 @@ import { Icon } from 'astro-icon/components'
 		button.addEventListener('click', () => registrationDialog?.showModal());
 	});
 
-	document.querySelector<HTMLButtonElement>('[data-close-registration]')?.addEventListener('click', () => {
+	registrationCloseButton?.addEventListener('click', () => {
+		registrationDialog?.close();
+	});
+
+	document.querySelector<HTMLButtonElement>('[data-close-registration-success]')?.addEventListener('click', () => {
 		registrationDialog?.close();
 	});
 
@@ -106,9 +121,50 @@ import { Icon } from 'astro-icon/components'
 		rsvpFloat?.remove();
 	});
 
-	registrationForm?.addEventListener('submit', (event) => {
-		event.preventDefault();
-	});
+	if (registrationForm) {
+		registrationForm.addEventListener('submit', async (event) => {
+			event.preventDefault();
+			if (!registrationForm.reportValidity()) return;
+
+			const submitButton = registrationForm.querySelector<HTMLButtonElement>('[type="submit"]');
+			if (submitButton) submitButton.disabled = true;
+			if (registrationFeedback) {
+				registrationFeedback.hidden = true;
+				registrationFeedback.textContent = '';
+			}
+
+			try {
+				const response = await fetch('/api/rsvp', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(Object.fromEntries(new FormData(registrationForm))),
+				});
+				const result = await response.json() as { message?: string };
+
+				if (!response.ok) {
+					throw new Error(result.message || 'Unable to submit your registration. Please try again.');
+				}
+
+				registrationForm.reset();
+				registrationForm.hidden = true;
+				if (registrationTitle) registrationTitle.hidden = true;
+				if (registrationSuccessMessage && result.message) {
+					registrationSuccessMessage.textContent = result.message;
+				}
+				if (registrationSuccess) registrationSuccess.hidden = false;
+				if (registrationCloseButton) registrationCloseButton.hidden = true;
+			} catch (error) {
+				if (registrationFeedback) {
+					registrationFeedback.textContent = error instanceof Error
+						? error.message
+						: 'Unable to submit your registration. Please try again.';
+					registrationFeedback.hidden = false;
+				}
+			} finally {
+				if (submitButton) submitButton.disabled = false;
+			}
+		});
+	}
 </script>
 
 <style lang="scss">
@@ -200,8 +256,12 @@ import { Icon } from 'astro-icon/components'
 	.registration-panel{
 		position: relative;
 		padding: 2rem;
+		text-align: center;
+		[hidden]{
+			display: none;
+		}
 		h2{
-			margin: 0 2rem 1.5rem 0;
+			margin: 0 2.5rem 1.5rem;
 			color: #BC965C;
 			font-size: clamp(1.5rem, 5vw, 2rem);
 		}
@@ -214,6 +274,7 @@ import { Icon } from 'astro-icon/components'
 			gap: 0.4rem;
 			color: #FFFFFF;
 			font-size: 1rem;
+			text-align: center;
 		}
 		input,
 		textarea{
@@ -225,6 +286,7 @@ import { Icon } from 'astro-icon/components'
 			color: #FFFFFF;
 			font: inherit;
 			font-size: 0.95rem;
+			text-align: center;
 			&::placeholder{
 				color: #b8b8b88d;
 			}
@@ -247,8 +309,46 @@ import { Icon } from 'astro-icon/components'
 		line-height: 1;
 	}
 	.registration-submit{
-		justify-self: start;
+		justify-self: center;
 		padding: 0.7rem 1.5rem;
+		&:disabled{
+			cursor: wait;
+			opacity: 0.65;
+		}
+	}
+	.registration-feedback{
+		margin: 0;
+		color: #FFD0C2;
+		font-size: 0.9rem;
+		text-align: center;
+	}
+	.registration-success-close{
+		margin-top: 1.5rem;
+		padding: 0.7rem 1.5rem;
+		border: 1px solid #E1C17E;
+		border-radius: 999px;
+		background: #BC965C;
+		color: #17120B;
+		font-family: "Cinzel", serif;
+		font-weight: 700;
+		cursor: pointer;
+		transition: background-color 180ms ease, transform 180ms ease;
+		&:hover{
+			background: #D5B276;
+			transform: translateY(-2px);
+		}
+		&:focus-visible{
+			outline: 2px solid #FFFFFF;
+			outline-offset: 3px;
+		}
+	}
+	.registration-success{
+		p{
+			margin: 0;
+			color: #FFFFFF;
+			font-size: 1rem;
+			line-height: 1.5;
+		}
 	}
 
 	@media (max-width: 600px){
