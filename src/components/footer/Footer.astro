@@ -1,5 +1,32 @@
 ---
 import { Icon } from 'astro-icon/components'
+import { sanityClient } from 'sanity:client'
+import { defineQuery } from 'groq'
+
+const DEFAULT_RSVP_WARNING =
+	'We kindly ask that you understand that submitting an RSVP does not guarantee a place at the Phantom Ball. Each submission will receive careful consideration before invitations are formally extended.'
+
+const RSVP_SETTINGS_QUERY = defineQuery(`*[_id == "rsvpSettings"][0]{
+	warningText,
+	registrationOpensOn,
+	registrationClosesOn
+}`)
+
+const rsvpSettings = await sanityClient.withConfig({ useCdn: false }).fetch(RSVP_SETTINGS_QUERY)
+
+function formatRegistrationDate(date: string | null | undefined) {
+	if (!date) return '[Date]'
+
+	const [year, month, day] = date.split('-').map(Number)
+	if (!year || !month || !day) return date
+
+	return new Intl.DateTimeFormat('en-US', {
+		month: 'long',
+		day: 'numeric',
+		year: 'numeric',
+		timeZone: 'UTC',
+	}).format(new Date(Date.UTC(year, month - 1, day)))
+}
 ---
 <div class="decofooter-container">
 	<img src="/d/hr_fancy.png" alt="" class="decofooter l">
@@ -50,11 +77,32 @@ import { Icon } from 'astro-icon/components'
 <dialog class="registration-dialog" aria-labelledby="registration-title" data-registration-dialog>
 	<div class="registration-panel">
 		<button class="registration-close" type="button" aria-label="Close registration form" data-close-registration>&times;</button>
-		<h2 id="registration-title" data-registration-title>Join Next Year's Ball!</h2>
-		<form data-registration-form>
+		<div class="registration-intro" data-registration-intro>
+			<h2 id="registration-title">Join Next Year's Ball!</h2>
+			<p class="registration-warning">{rsvpSettings?.warningText || DEFAULT_RSVP_WARNING}</p>
+			<div class="registration-dates">
+				<div class="registration-date-option open">
+					<p class="registration-date-label">Open Registration on</p>
+					<p class="registration-date">{formatRegistrationDate(rsvpSettings?.registrationOpensOn)}</p>
+				</div>
+				<div class="registration-date-option close">
+					<p class="registration-date-label">Registration Closes on</p>
+					<p class="registration-date">{formatRegistrationDate(rsvpSettings?.registrationClosesOn)}</p>
+				</div>
+			</div>
+		</div>
+		<form
+			data-registration-form
+			data-registration-opens={rsvpSettings?.registrationOpensOn ?? ''}
+			data-registration-closes={rsvpSettings?.registrationClosesOn ?? ''}
+		>
 			<label>
 				Name
-				<input name="name" type="text" placeholder="Discord Username / Twitch Link" maxlength="200" required>
+				<input name="name" type="text" placeholder="Write your name here" maxlength="200" required>
+			</label>
+			<label>
+				Links
+				<input name="links" type="text" placeholder="Twitch Link / Username" maxlength="500" required>
 			</label>
 			<label>
 				Email
@@ -65,6 +113,9 @@ import { Icon } from 'astro-icon/components'
 				<textarea name="reason" placeholder="Write your reason here" rows="4" maxlength="5000" required></textarea>
 			</label>
 			<p class="registration-feedback" data-registration-feedback role="status" aria-live="polite" hidden></p>
+			<p class="registration-window-status" data-registration-window-status role="status" aria-live="polite" hidden>
+				Registration is currently closed.
+			</p>
 			<button class="registration-submit" type="submit">Submit</button>
 		</form>
 		<div class="registration-success" data-registration-success hidden>
@@ -78,13 +129,46 @@ import { Icon } from 'astro-icon/components'
 <script>
 	const registrationDialog = document.querySelector<HTMLDialogElement>('[data-registration-dialog]');
 	const registrationForm = document.querySelector<HTMLFormElement>('[data-registration-form]');
-	const registrationTitle = document.querySelector<HTMLElement>('[data-registration-title]');
+	const registrationWindowStatus = document.querySelector<HTMLElement>('[data-registration-window-status]');
+	const registrationIntro = document.querySelector<HTMLElement>('[data-registration-intro]');
 	const registrationFeedback = document.querySelector<HTMLElement>('[data-registration-feedback]');
 	const registrationSuccess = document.querySelector<HTMLElement>('[data-registration-success]');
 	const registrationSuccessMessage = document.querySelector<HTMLElement>('[data-registration-success-message]');
 	const registrationCloseButton = document.querySelector<HTMLButtonElement>('[data-close-registration]');
 	const rsvpFloat = document.querySelector<HTMLElement>('[data-rsvp-float]');
 	const rsvpDismissedKey = 'phantom-ball-rsvp-dismissed';
+
+	const getBrowserDate = () => {
+		const now = new Date();
+		const year = now.getFullYear();
+		const month = String(now.getMonth() + 1).padStart(2, '0');
+		const day = String(now.getDate()).padStart(2, '0');
+		return `${year}-${month}-${day}`;
+	};
+	const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+	const registrationOpensOn = registrationForm?.dataset.registrationOpens ?? '';
+	const registrationClosesOn = registrationForm?.dataset.registrationCloses ?? '';
+	const registrationIsOpen = () => {
+		const today = getBrowserDate();
+		return Boolean(
+			registrationOpensOn
+			&& registrationClosesOn
+			&& today >= registrationOpensOn
+			&& today <= registrationClosesOn
+		);
+	};
+	const updateRegistrationAvailability = () => {
+		const isOpen = registrationIsOpen();
+		registrationForm?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement>(
+			'input, textarea, button[type="submit"]',
+		).forEach((control) => {
+			control.disabled = !isOpen;
+		});
+		if (registrationWindowStatus) {
+			registrationWindowStatus.hidden = isOpen;
+		}
+	};
+	updateRegistrationAvailability();
 
 	try {
 		if (window.localStorage.getItem(rsvpDismissedKey) === 'true') {
@@ -124,6 +208,10 @@ import { Icon } from 'astro-icon/components'
 	if (registrationForm) {
 		registrationForm.addEventListener('submit', async (event) => {
 			event.preventDefault();
+			if (!registrationIsOpen()) {
+				updateRegistrationAvailability();
+				return;
+			}
 			if (!registrationForm.reportValidity()) return;
 
 			const submitButton = registrationForm.querySelector<HTMLButtonElement>('[type="submit"]');
@@ -137,7 +225,10 @@ import { Icon } from 'astro-icon/components'
 				const response = await fetch('/api/rsvp', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(Object.fromEntries(new FormData(registrationForm))),
+					body: JSON.stringify({
+						...Object.fromEntries(new FormData(registrationForm)),
+						timeZone: browserTimeZone,
+					}),
 				});
 				const result = await response.json() as { message?: string };
 
@@ -147,7 +238,7 @@ import { Icon } from 'astro-icon/components'
 
 				registrationForm.reset();
 				registrationForm.hidden = true;
-				if (registrationTitle) registrationTitle.hidden = true;
+				if (registrationIntro) registrationIntro.hidden = true;
 				if (registrationSuccessMessage && result.message) {
 					registrationSuccessMessage.textContent = result.message;
 				}
@@ -264,6 +355,46 @@ import { Icon } from 'astro-icon/components'
 			margin: 0 2.5rem 1.5rem;
 			color: #BC965C;
 			font-size: clamp(1.5rem, 5vw, 2rem);
+		}
+		.registration-warning{
+			margin: -0.75rem 0 1.5rem;
+			color: #D8D8D8;
+			font-size: 0.85rem;
+			line-height: 1.5;
+		}
+		.registration-window-status{
+			margin: 0;
+			color: #F0B7B7;
+			font-size: 0.9rem;
+		}
+		.registration-dates{
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 1rem;
+			margin-bottom: 1.5rem;
+			padding: 0.75rem 1rem;
+			border: 1px solid #BC965C;
+			border-radius: 6px;
+			background: rgba(188, 150, 92, 0.1);
+			.registration-date-label,
+			.registration-date{
+				margin: 0;
+				font-size: 0.85rem;
+				line-height: 1.5;
+			}
+			.registration-date-option{
+				padding: 0.5rem;
+				&.open p{
+					color: #95e4a1;
+				}
+				&.close p{
+					color: #e17a7a;
+				}
+			}
+			.registration-date{
+				margin-top: 0.25rem;
+				font-weight: 700;
+			}
 		}
 		form{
 			display: grid;
