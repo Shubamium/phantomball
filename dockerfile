@@ -6,10 +6,16 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
-RUN STATIC_BUILD=true npm run build
+RUN npm run build
 
-FROM nginx:alpine AS runtime
+FROM node:22-alpine AS runtime
 
-COPY --from=build /app/dist /usr/share/nginx/html
+WORKDIR /app
+COPY --from=build /app/dist ./dist
 
-EXPOSE 80
+ENV HOST=0.0.0.0
+ENV PORT=4321
+
+EXPOSE 4321
+
+CMD ["node", "./dist/server/entry.mjs"]

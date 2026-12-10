@@ -17,6 +17,7 @@ import { Icon } from 'astro-icon/components'
 					<a href="/">Home</a>
 					<a href="/highlights">Year Highlights</a>
 					<a href="/rules">Rules & Committee</a>
+					<button class="join-ball-button" type="button" data-open-registration>Join next year's ball</button>
 				</div>
 			</div>
 			<div class="navline">
@@ -41,7 +42,225 @@ import { Icon } from 'astro-icon/components'
 	</div>
 </footer>
 
+<div class="rsvp-float" data-rsvp-float>
+	<button class="rsvp-button" type="button" data-open-registration>RSVP</button>
+	<button class="rsvp-dismiss" type="button" aria-label="Dismiss RSVP button" data-dismiss-rsvp>&times;</button>
+</div>
+
+<dialog class="registration-dialog" aria-labelledby="registration-title" data-registration-dialog>
+	<div class="registration-panel">
+		<button class="registration-close" type="button" aria-label="Close registration form" data-close-registration>&times;</button>
+		<h2 id="registration-title">Join Next Year's Ball!</h2>
+		<form data-registration-form>
+			<label>
+				Name
+				<input name="name" type="text" placeholder="Discord Username / Twitch Link">
+			</label>
+			<label>
+				Email
+				<input name="email" type="email" placeholder="Write your email here">
+			</label>
+			<label>
+				Reason to join
+				<textarea name="reason" placeholder="Write your reason here" rows="4"></textarea>
+			</label>
+			<button class="registration-submit" type="submit">Submit</button>
+		</form>
+	</div>
+</dialog>
+
+<script>
+	const registrationDialog = document.querySelector<HTMLDialogElement>('[data-registration-dialog]');
+	const registrationForm = document.querySelector<HTMLFormElement>('[data-registration-form]');
+	const rsvpFloat = document.querySelector<HTMLElement>('[data-rsvp-float]');
+	const rsvpDismissedKey = 'phantom-ball-rsvp-dismissed';
+
+	try {
+		if (window.localStorage.getItem(rsvpDismissedKey) === 'true') {
+			rsvpFloat?.remove();
+		}
+	} catch (error) {
+		console.error('Unable to read RSVP button dismissal preference from local storage.', error);
+	}
+
+	document.querySelectorAll<HTMLButtonElement>('[data-open-registration]').forEach((button) => {
+		button.addEventListener('click', () => registrationDialog?.showModal());
+	});
+
+	document.querySelector<HTMLButtonElement>('[data-close-registration]')?.addEventListener('click', () => {
+		registrationDialog?.close();
+	});
+
+	registrationDialog?.addEventListener('click', (event) => {
+		if (event.target === registrationDialog) {
+			registrationDialog.close();
+		}
+	});
+
+	document.querySelector<HTMLButtonElement>('[data-dismiss-rsvp]')?.addEventListener('click', () => {
+		try {
+			window.localStorage.setItem(rsvpDismissedKey, 'true');
+		} catch (error) {
+			console.error('Unable to save RSVP button dismissal preference to local storage.', error);
+		}
+		rsvpFloat?.remove();
+	});
+
+	registrationForm?.addEventListener('submit', (event) => {
+		event.preventDefault();
+	});
+</script>
+
 <style lang="scss">
+	.join-ball-button{
+		color: white;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		z-index: 100;
+		&:hover{
+			color: #BC965C;
+		}
+		&:focus-visible{
+			outline: 2px solid #BC965C;
+			outline-offset: 3px;
+		}
+	}
+
+	.rsvp-float{
+		position: fixed;
+		right: 1.5rem;
+		bottom: 1.5rem;
+		z-index: 1000;
+		display: flex;
+		align-items: flex-start;
+		gap: 0.35rem;
+	}
+	.rsvp-button,
+	.registration-submit{
+		border: 1px solid #E1C17E;
+		border-radius: 999px;
+		background: #BC965C;
+		color: #17120B;
+		font-family: "Cinzel", serif;
+		font-weight: 700;
+		cursor: pointer;
+		transition: background-color 180ms ease, transform 180ms ease;
+		&:hover{
+			background: #D5B276;
+			transform: translateY(-2px);
+		}
+		&:focus-visible{
+			outline: 2px solid #FFFFFF;
+			outline-offset: 3px;
+		}
+	}
+	.rsvp-button{
+		padding: 0.8rem 1.5rem;
+		box-shadow: 0 3px 16px rgba(0, 0, 0, 0.45);
+	}
+	.rsvp-dismiss,
+	.registration-close{
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background: #081420;
+		color: #FFFFFF;
+		cursor: pointer;
+		&:hover{
+			color: #BC965C;
+		}
+		&:focus-visible{
+			outline: 2px solid #BC965C;
+			outline-offset: 2px;
+		}
+	}
+	.rsvp-dismiss{
+		width: 1.5rem;
+		height: 1.5rem;
+		font-size: 1.15rem;
+		line-height: 1;
+	}
+	.registration-dialog{
+		width: min(34rem, calc(100% - 2rem));
+		max-width: none;
+		max-height: calc(100% - 2rem);
+		margin: auto;
+		padding: 0;
+		overflow: auto;
+		border: 2px solid #BC965C;
+		border-radius: 12px;
+		background: #081420;
+		color: #FFFFFF;
+		box-shadow: 0 0 30px rgba(188, 150, 92, 0.4);
+		&::backdrop{
+			background: rgba(0, 0, 0, 0.75);
+		}
+	}
+	.registration-panel{
+		position: relative;
+		padding: 2rem;
+		h2{
+			margin: 0 2rem 1.5rem 0;
+			color: #BC965C;
+			font-size: clamp(1.5rem, 5vw, 2rem);
+		}
+		form{
+			display: grid;
+			gap: 1rem;
+		}
+		label{
+			display: grid;
+			gap: 0.4rem;
+			color: #FFFFFF;
+			font-size: 1rem;
+		}
+		input,
+		textarea{
+			width: 100%;
+			padding: 0.75rem;
+			border: 1px solid #8B754E;
+			border-radius: 5px;
+			background: #020A12;
+			color: #FFFFFF;
+			font: inherit;
+			font-size: 0.95rem;
+			&::placeholder{
+				color: #b8b8b88d;
+			}
+			&:focus-visible{
+				outline: 2px solid #BC965C;
+				outline-offset: 2px;
+			}
+		}
+		textarea{
+			resize: vertical;
+		}
+	}
+	.registration-close{
+		position: absolute;
+		top: 1rem;
+		right: 1rem;
+		width: 2rem;
+		height: 2rem;
+		font-size: 1.5rem;
+		line-height: 1;
+	}
+	.registration-submit{
+		justify-self: start;
+		padding: 0.7rem 1.5rem;
+	}
+
+	@media (max-width: 600px){
+		.rsvp-float{
+			right: 1rem;
+			bottom: 1rem;
+		}
+		.registration-panel{
+			padding: 1.5rem;
+		}
+	}
+
 	.decofooter-container{
 		position: relative;
 		width: 100%;
